@@ -1,26 +1,45 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
-import { UpdateUserDto } from './dto/update-user.dto';
+
+const safeUserSelect = {
+  id: true,
+  email: true,
+  fullName: true,
+  role: true,
+  department: true,
+  skills: true,
+  createdAt: true,
+};
 
 @Injectable()
 export class UsersService {
-  create(createUserDto: CreateUserDto) {
-    return 'This action adds a new user';
+  constructor(private prisma: PrismaService) {}
+
+  // Only users of the same company are visible (data isolation between companies)
+  findAll(companyId: string) {
+    return this.prisma.user.findMany({
+      where: { companyId },
+      select: safeUserSelect,
+      orderBy: { fullName: 'asc' },
+    });
   }
 
-  findAll() {
-    return `This action returns all users`;
-  }
+  async create(companyId: string, dto: CreateUserDto) {
+    const exists = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    if (exists) throw new ConflictException('Email is already registered');
 
-  findOne(id: number) {
-    return `This action returns a #${id} user`;
-  }
-
-  update(id: number, updateUserDto: UpdateUserDto) {
-    return `This action updates a #${id} user`;
-  }
-
-  remove(id: number) {
-    return `This action removes a #${id} user`;
+    return this.prisma.user.create({
+      data: {
+        email: dto.email,
+        fullName: dto.fullName,
+        passwordHash: await bcrypt.hash(dto.password, 10),
+        role: dto.role,
+        department: dto.department,
+        companyId,
+      },
+      select: safeUserSelect,
+    });
   }
 }
