@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  ORGANIZER
+  MEMBER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum EventStatus {
+  PLANNING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Company {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  users     User[]
+  events    Event[]
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         Role     @default(MEMBER)
+  department   String?
+  skills       String[]
+  telegramId   String?
+  language     String   @default("ru")
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id])
+  createdAt    DateTime @default(now())
+
+  organizedEvents Event[]   @relation("EventOrganizer")
+  assignedTasks   Task[]    @relation("TaskAssignee")
+  createdTasks    Task[]    @relation("TaskCreator")
+  timeLogs        TimeLog[]
+  comments        Comment[]
+}
+
+model Event {
+  id          String      @id @default(uuid())
+  title       String
+  type        String?
+  description String?
+  location    String?
+  startsAt    DateTime
+  budget      Decimal?    @db.Decimal(12, 2)
+  status      EventStatus @default(PLANNING)
+  companyId   String
+  company     Company     @relation(fields: [companyId], references: [id])
+  organizerId String
+  organizer   User        @relation("EventOrganizer", fields: [organizerId], references: [id])
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  tasks       Task[]
+}
+
+model Task {
+  id             String     @id @default(uuid())
+  title          String
+  description    String?
+  status         TaskStatus @default(TODO)
+  priority       Priority   @default(MEDIUM)
+  deadline       DateTime?
+  estimatedHours Float?
+  progress       Int        @default(0)
+  completedAt    DateTime?
+  position       Int        @default(0)
+
+  eventId      String
+  event        Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  assigneeId   String?
+  assignee     User?   @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  creatorId    String
+  creator      User    @relation("TaskCreator", fields: [creatorId], references: [id])
+  parentTaskId String?
+  parentTask   Task?   @relation("Subtasks", fields: [parentTaskId], references: [id])
+  subtasks     Task[]  @relation("Subtasks")
+
+  dependsOn  Task[] @relation("TaskDependencies")
+  dependents Task[] @relation("TaskDependencies")
+
+  timeLogs  TimeLog[]
+  comments  Comment[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model TimeLog {
+  id              String    @id @default(uuid())
+  taskId          String
+  task            Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User      @relation(fields: [userId], references: [id])
+  startedAt       DateTime
+  endedAt         DateTime?
+  durationMinutes Int?
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  text      String
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  createdAt DateTime @default(now())
+}
